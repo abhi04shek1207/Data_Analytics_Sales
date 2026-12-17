@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retail Returns Lab</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f4ef;color:#123b38;font:15px Arial;margin:0}main{max-width:1230px;margin:auto;padding:28px}header,nav,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between}h1{font: bold 38px Georgia;margin:6px 0 12px}small,label{font-weight:bold;letter-spacing:1px;font-size:12px}button,select{font:inherit;color:inherit;background:white;border:1px solid #cbd9d1;padding:10px;border-radius:6px;cursor:pointer}button:first-child{background:#124944;color:white}nav{margin:14px 0}select{display:block;margin-top:5px;min-width:134px;font:15px Arial}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:14px 0}.metrics{grid-template-columns:repeat(5,1fr)}section{padding:19px;background:white;border-radius:12px;min-width:0}section b{display:block;font-size:24px;margin-top:11px}h2{font-size:18px;margin:0 0 18px}.row{margin:13px 0;font-size:14px}.row span{width:100px}.row div{flex:1;background:#eef2f0}.row i{display:block;height:12px;background:#168475}.row strong{width:98px;text-align:right}#service i,#reasons i{background:#c75a30}#chart{height:154px;display:flex;align-items:end;gap:5px}#chart div{flex:1;text-align:center;font-size:11px}#chart i{display:block;background:#226963;margin:6px 0}p{line-height:1.5}input{width:100%;accent-color:#168475}#note{background:#143f3d;color:white}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{padding:10px;border-bottom:1px solid #ddd;white-space:nowrap}@media(max-width:940px){.metrics{grid-template-columns:repeat(2,1fr)}.grid:not(.metrics){grid-template-columns:1fr}section b{font-size:18px}main{padding:12px}.row{gap:5px}.row span{width:90px}.row strong{width:77px}}
+</style><main>
+<header><div><small>RETAIL OPERATIONS &nbsp; / &nbsp; SYNTHETIC DATA &nbsp; / &nbsp; 2025</small><h1>Returns &amp; retained revenue</h1></div><div><button id="download">Export selection ↓</button> <button id="reset">Reset</button></div></header>
+<nav></nav><div class="grid metrics"></div>
+<div class="grid">
+<section><h2>Refunds and handling by category · INR</h2><div id="cats"></div></section>
+<section><h2>Return rate by delivery status</h2><div id="service"></div><p id="gap"></p></section>
+<section><h2>Retained revenue · INR thousands</h2><div id="chart"></div></section>
+<section><h2>Returned orders by reason</h2><div id="reasons"></div></section>
+</div>
+<section id="note"><label>HANDLING COST REDUCTION &nbsp; <output>20%</output><input type="range" min="0" max="100" value="20"></label><div id="scenario"></div></section>
+<p>Retained revenue equals billed value less refunds and handling. Product costs, taxes and outbound freight are excluded.</p>
+<section style="overflow:auto"><h2>Order sample · first 10 matches</h2><table></table></section>
+</main><script>
+const data=/*DATA*/;
+const $=s=>document.querySelector(s),fmt=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+let selected;
+const fields=['region','category','channel','month','delivery'];
+function val(d,k){return k==='month'?d.date.slice(0,7):k==='delivery'?(d.delay>0?'Late':'On time'):d[k]}
+for(const k of fields){
+ $('nav').innerHTML+='<label>'+k.toUpperCase()+'<select id="'+k+'"><option value="">All</option>'+[...new Set(data.map(d=>val(d,k)))].sort().map(x=>'<option>'+x+'</option>').join('')+'</select></label>'
+}
+const sum=(a,k)=>a.reduce((n,d)=>n+d[k],0);
+const rate=a=>100*a.filter(d=>d.refund>0).length/a.length;
+function bars(id,items,pct=false){
+ const max=pct?100:Math.max(1,...items.map(x=>x[1]));
+ $(id).innerHTML=items.sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<div class="row"><span>'+k+'</span><div><i style="width:'+100*v/max+'%"></i></div><strong>'+fmt(v)+(pct?'%':'')+'</strong></div>').join('')||'No matching records'
+}
+function draw(){
+ selected=data.filter(d=>fields.every(k=>!$('#'+k).value||val(d,k)===$('#'+k).value));
+ const a=selected,r=a.filter(d=>d.refund>0),net=sum(a,'retained');
+ $('.metrics').innerHTML=Object.entries({'Orders':fmt(a.length),'Returns':fmt(r.length),'Return rate':a.length?fmt(rate(a))+'%':'—','Refunds · INR':fmt(sum(a,'refund')),'Retained · INR':fmt(net)}).map(([k,v])=>'<section>'+k+'<b>'+v+'</b></section>').join('');
+ const groups=(rows,k,f)=>[...new Set(rows.map(d=>val(d,k)))].map(x=>[x,f(rows.filter(d=>val(d,k)===x))]);
+ bars('#cats',groups(a,'category',g=>sum(g,'refund')+sum(g,'handling')));
+ bars('#reasons',groups(r,'reason',g=>g.length));
+ const s=groups(a,'delivery',rate);
+ bars('#service',s,true);
+ const u=Object.fromEntries(s);
+ $('#gap').textContent=s.length===2?'Late minus on-time return rate is '+fmt(u.Late-u['On time'])+' percentage points.':'Select both delivery groups to compare rates.';
+ const m=groups(a,'month',g=>sum(g,'retained')).sort(),max=Math.max(1,...m.map(x=>Math.abs(x[1])));
+ $('#chart').innerHTML=m.map(([k,v])=>'<div title="'+k+' INR '+fmt(v)+'">'+Math.round(v/1000)+'<i style="background:'+(v<0?'#c75a30':'#226963')+';height:'+110*Math.abs(v)/max+'px"></i>'+k.slice(-2)+'</div>').join('')||'No matching records';
+ const p=$('input').value,saving=sum(a,'handling')*p/100;
+ $('output').textContent=p+'%';
+ $('#scenario').textContent='Estimated savings of INR '+fmt(saving)+' would bring retained revenue to INR '+fmt(net+saving)+', with refunds and order volume held constant.';
+ $('table').innerHTML='<tr>'+Object.keys(data[0]).map(k=>'<th>'+k+'</th>').join('')+'</tr>'+a.slice(0,10).map(d=>'<tr>'+Object.values(d).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');
+}
+$('nav').onchange=draw;$('input').oninput=draw;
+$('#reset').onclick=()=>{fields.forEach(k=>$('#'+k).value='');$('input').value=20;draw()};
+$('#download').onclick=()=>{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([[Object.keys(data[0]),...selected.map(d=>Object.values(d))].join('\n')],{type:'text/csv'}));link.download='selection.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)};
+draw();
+</script></html>

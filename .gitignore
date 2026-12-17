@@ -1,0 +1,7 @@
+__pycache__/
+data/*.db
+data/raw.csv
+data/orders.csv
+data/rejects.csv
+dashboard.html
+preview.png

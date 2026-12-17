@@ -1,0 +1,7 @@
+// Import data/orders.csv as orders. Add each measure separately.
+Orders = COUNTROWS(orders)
+Returns = COALESCE(CALCULATE([Orders], KEEPFILTERS(orders[refund] > 0)),0)
+Return Rate = DIVIDE([Returns],[Orders])
+Refunds = SUM(orders[refund])
+Retained INR = SUM(orders[billed]) - [Refunds] - SUM(orders[handling])
+Exposure = [Refunds] + SUM(orders[handling])
